@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
@@ -19,7 +20,6 @@ class ItemCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () async {
-          // Menampilkan SnackBar dengan pesan interaktif.
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
@@ -51,13 +51,23 @@ class ItemCard extends StatelessWidget {
                 ),
               );
             }
-          } else if (item.name == "Tambah Edukasi") {
+          } else if (item.name == "Lihat Edukasi") {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => const EducationFormPage(),
+                builder: (context) => const EducationListScreen(),
               ),
             );
+          } else if (item.name == "Tambah Edukasi") {
+            if (await ensureLoggedIn(context)) {
+              if (!context.mounted) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const EducationFormPage(),
+                ),
+              );
+            }
           } else if (item.name == "Logout") {
             final auth = context.read<AuthState>();
             if (auth.isLoggedIn) {

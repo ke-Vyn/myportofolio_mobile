@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class EducationFormPage extends StatefulWidget {
   const EducationFormPage({super.key});
@@ -17,6 +22,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
   int? _startYear;
   int? _endYear;
   String _description = "";
+  bool _isSubmitting = false;
 
   final List<String> _degreeOptions = [
     'SMA / SMK / Sederajat',
@@ -26,6 +32,94 @@ class _EducationFormPageState extends State<EducationFormPage> {
     'Doktor (S3)',
     'Lainnya',
   ];
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final auth = context.read<AuthState>();
+    if (!auth.isLoggedIn) {
+      final loggedIn = await ensureLoggedIn(context);
+      if (!loggedIn || !mounted) return;
+    }
+
+    final token = auth.token;
+    if (token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    final fullDegree = _fieldOfStudy.trim().isNotEmpty
+        ? '$_degree - $_fieldOfStudy'
+        : _degree;
+
+    final newEducation = Education(
+      institution: _institution,
+      degree: fullDegree,
+      startYear: _startYear!,
+      endYear: _endYear,
+      description: _description,
+    );
+
+    try {
+      final created = await context.read<ApiClient>().createEducation(
+        newEducation,
+        token: token,
+      );
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Edukasi berhasil ditambahkan!'),
+          content: Text(
+            'Edukasi "${created.institution}" berhasil disimpan ke server.',
+          ),
+          actions: [
+            TextButton(
+              child: const Text('OK'),
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.pop(context, true);
+              },
+            ),
+          ],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 401) {
+        await auth.logout();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sesi telah berakhir, silakan login kembali.'),
+          ),
+        );
+        ensureLoggedIn(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menambahkan edukasi: ${e.message}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Terjadi kesalahan: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +134,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
       ),
-      // Drawer navigasi samping
       drawer: const LeftDrawer(),
       body: Form(
         key: _formKey,
@@ -50,7 +143,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // === Nama Institusi ===
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: TextFormField(
@@ -63,7 +155,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     ),
                     onChanged: (String? value) {
                       setState(() {
-                        _institution = value!;
+                        _institution = value ?? "";
                       });
                     },
                     validator: (String? value) {
@@ -77,8 +169,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     },
                   ),
                 ),
-
-                // === Jenjang Pendidikan ===
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: DropdownButtonFormField<String>(
@@ -97,13 +187,11 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     }).toList(),
                     onChanged: (String? newValue) {
                       setState(() {
-                        _degree = newValue!;
+                        _degree = newValue ?? "Sarjana (S1)";
                       });
                     },
                   ),
                 ),
-
-                // === Bidang Studi / Jurusan ===
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: TextFormField(
@@ -116,7 +204,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     ),
                     onChanged: (String? value) {
                       setState(() {
-                        _fieldOfStudy = value!;
+                        _fieldOfStudy = value ?? "";
                       });
                     },
                     validator: (String? value) {
@@ -127,8 +215,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     },
                   ),
                 ),
-
-                // === Tahun Mulai & Tahun Selesai ===
                 Row(
                   children: [
                     Expanded(
@@ -149,7 +235,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
                           ),
                           onChanged: (String? value) {
                             setState(() {
-                              _startYear = int.tryParse(value!);
+                              _startYear = int.tryParse(value ?? "");
                             });
                           },
                           validator: (String? value) {
@@ -178,19 +264,19 @@ class _EducationFormPageState extends State<EducationFormPage> {
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             hintText: "Contoh: 2028",
-                            labelText: "Tahun Lulus",
+                            labelText: "Tahun Lulus (Opsional)",
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8.0),
                             ),
                           ),
                           onChanged: (String? value) {
                             setState(() {
-                              _endYear = int.tryParse(value!);
+                              _endYear = int.tryParse(value ?? "");
                             });
                           },
                           validator: (String? value) {
                             if (value == null || value.trim().isEmpty) {
-                              return "Wajib diisi!";
+                              return null;
                             }
                             final parsed = int.tryParse(value);
                             if (parsed == null ||
@@ -208,8 +294,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     ),
                   ],
                 ),
-
-                // === Deskripsi ===
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: TextFormField(
@@ -223,15 +307,12 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     ),
                     onChanged: (String? value) {
                       setState(() {
-                        _description = value!;
+                        _description = value ?? "";
                       });
                     },
                   ),
                 ),
-
                 const SizedBox(height: 16.0),
-
-                // === Tombol Simpan dengan Validasi & Dialog ===
                 Center(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -245,51 +326,20 @@ class _EducationFormPageState extends State<EducationFormPage> {
                         borderRadius: BorderRadius.circular(8.0),
                       ),
                     ),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return AlertDialog(
-                              title: const Text(
-                                'Edukasi Berhasil Ditambahkan!',
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Institusi: $_institution'),
-                                    const SizedBox(height: 4.0),
-                                    Text('Jenjang: $_degree'),
-                                    const SizedBox(height: 4.0),
-                                    Text('Jurusan: $_fieldOfStudy'),
-                                    const SizedBox(height: 4.0),
-                                    Text('Periode: $_startYear - $_endYear'),
-                                    const SizedBox(height: 4.0),
-                                    Text(
-                                      'Deskripsi: ${_description.trim().isEmpty ? "-" : _description}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  child: const Text('Tutup'),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    _formKey.currentState!.reset();
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Simpan",
-                      style: TextStyle(fontSize: 16.0),
-                    ),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            "Simpan",
+                            style: TextStyle(fontSize: 16.0),
+                          ),
                   ),
                 ),
               ],
