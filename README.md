@@ -1,4 +1,5 @@
 # myportofolio_mobile
+[![CI](https://github.com/ke-Vyn/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/ke-Vyn/myportofolio_mobile/actions/workflows/main.yaml)
 
 # 15/11/2026 - Tugas 7
 ## A. Weekly Instruction Step :
@@ -178,3 +179,57 @@ Contoh Penggunaan Warna Tema Portofolio: Warna `Colors.indigo` digunakan secara 
 ## D. AI Disclosure :
 - Tool used: Gemini AI
 - How it was used: Diskusi konsep arsitektur navigasi Flutter serta manajemen state formulir menggunakan GlobalKey.
+
+
+# 28/11/2026 - Tugas 9
+## A. Weekly Instruction Step :
+> **Prasyarat Versi & Perangkat Lunak**
+> - Flutter SDK : Versi 3.22.x atau lebih baru
+> - Dart SDK : Versi 3.4.x atau lebih baru
+> - Android Studio : Versi 2024.x (Koala / Ladybug):
+>   - Android SDK Build-Tools: Versi 34.0.0 / kompatibel
+>   - Android SDK Command-line Tools (latest) via SDK Manager
+>   - Android SDK Platform-Tools
+> - Java Development Kit (JDK): OpenJDK versi 17
+> - Visual Studio Code / Android Studio IDE:
+>   - Ekstensi Flutter (oleh Dart Code).
+>   - Ekstensi Dart (otomatis terpasang bersama Flutter).
+> - Web Browser: Google Chrome atau browser lain untuk target
+> - Django Backend Server: Berjalan di `http://localhost:8000` dari repositori [myportofolio](https://github.com/ke-Vyn/myportofolio) / via PWS: `https://pws.cs.ui.ac.id/kevin.ryan51/myportofolio`
+--- 
+1. Clone this repository `git clone https://github.com/ke-Vyn/myportofolio_mobile.git` `cd myportofolio_mobile`
+2. Ensure Flutter SDK is installed and added to PATH `flutter --version`
+3. Install project dependencies `flutter pub get`
+4. Generate serialized model files (*.g.dart) using build_runner:
+   `dart run build_runner build --delete-conflicting-outputs`
+5. Run code analysis / linter check `flutter analyze`
+6. Run the application:
+    - For web (Chrome) with local Django: `flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000`
+    - For Android emulator (default host loopback): `flutter run`
+    - For web server: `flutter run -d web-server --web-port 8080 --dart-define=API_BASE_URL=http://localhost:8000`
+
+## B. Weekly Updates :
+1. Membuat kelas model `Education` di `lib/models/education.dart` dengan `@JsonSerializable(fieldRename: FieldRename.snake)` & generate berkas `education.g.dart` menggunakan `build_runner`
+2. Menambah metode `getEducations()` untuk pengambilan data publik (GET) & `createEducation()` untuk pengiriman data terautentikasi (POST) dengan header token pada `lib/services/api_client.dart`
+3. Membuat `EducationListScreen` dengan `FutureBuilder` yang diinisialisasi pada `initState()` & `RefreshIndicator`, beserta penanganan state loading, empty, serta pesan error dengan tombol retry
+4. Membuat `EducationDetailScreen` untuk menampilkan rincian entri edukasi saat kartu ditekan
+5. Merefaktor `EducationFormPage` agar terhubung ke backend Django via token `AuthState`, dilengkapi proteksi otentikasi `ensureLoggedIn`, indikator proses simpan & penanganan response error.
+6. Mengintegrasikan navigasi layar edukasi dengan menambahkan kartu aksi "Lihat Edukasi" pada menu utama (`menu.dart` & `project_card.dart`) serta opsi "Achievements: Educations" dan "Add Education" pada drawer samping (`left_drawer.dart`)
+
+## C. Reflection : 
+### Assignment 9
+1. `@JsonSerializable(fieldRename: FieldRename.snake)` menjamin type safety dan memetakan properti *camelCase* Dart ke *snake_case* DRF secara otomatis tanpa risiko typo/casting manual seperti pada `Map<String, dynamic>`. Anotasi `@JsonKey(includeToJson: false)` mengecualikan field *read-only* buatan server (`id`, dll) dari payload POST agar backend tidak menolak. Pada model `Education`, mekanisme ini mencegah bug gagal validasi (respon `400 Bad Request` / *"This field is required"*) akibat ketidakcocokan nama kunci (cth: `startYear` <-> `start_year`)
+
+2. `Future` harus diinisialisasi di `initState()` karena `build()` dieksekusi berulang kali setiap terjadi render ulang UI, memanggil API pada `build()` akan memicu request jaringan terus-menerus & mereset status loading. Sementara itu, `ApiClient` melempar `ApiException` daripada mereturn `null` agar informasi kegagalan HTTP (`401`/ `500`) tetap terbawa, sehingga UI dapat merespons secara spesifik (cth: mengarahkan ulang ke page login saat `401`) lewat mekanisme error pada `FutureBuilder`
+
+3. `SessionAuthentication` bersifat *stateful* berbasis browser yang mengandalkan session cookie & proteksi CSRF, sedangkan `TokenAuthentication` bersifat *stateless* dengan mengirimkan kunci autentikasi lewat header HTTP `Authorization: Token <key>`. `myportofolio_mobile` menggunakan `TokenAuthentication` karena mobile client tidak punya manajemen cookie & CSRF bawaan seperti browser, sementara `SessionAuthentication` tetap diaktifkan pada Django agar user web portofolio & Django Admin tetap dapat login
+
+4. - Job `build` (`very_good_workflows`) berperan sebagai tahap Continuous Integration (CI) yang menjalankan *code generation* (`build_runner`), pengecekan format (`dart format`), analisis statis (`flutter analyze`) & pengujian otomatis *code coverage*
+
+    - Job `build_apk` berperan sebagai Continuous Deployment (CD) yang berjalan setelah `build` lolos (`needs: build`) untuk meng kompilasi APK rilis dan mendownload sebagai artefak
+    
+    - Berkas `*.g.dart` di-ignore karena merupakan kode hasil generasi otomatis yang dapat mengotori riwayat commit serta memicu konflik merge, sementara pipeline CI tetap dapat build aplikasi karena telah dikonfigurasi untuk menjalankan `build_runner` secara mandiri sebelum analisis
+
+## D. AI Disclosure :
+- Tool used: Gemini AI
+- How it was used: Diskusi arsitektur integrasi backend Django REST Framework, serialisasi model @JsonSerializable, alur token autentikasi mobile, serta review kejelasan poin pada draf jawaban pertanyaan reflektif
